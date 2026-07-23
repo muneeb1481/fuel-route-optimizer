@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fuel Route Optimizer — Cheapest Fuel Stops Across the USA</title>
+  <meta name="description" content="Plan your road trip across the USA and find the cheapest fuel stops along your route. Save money with optimized refueling." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    /* ===== CSS RESET & TOKENS ===== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-primary: #080c14;
+      --bg-secondary: #0f172a;
+      --bg-card: rgba(15, 23, 42, 0.7);
+      --bg-glass: rgba(255, 255, 255, 0.04);
+      --border-glass: rgba(255, 255, 255, 0.08);
+      --border-accent: rgba(14, 165, 233, 0.35);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent: #0ea5e9;
+      --accent-light: #38bdf8;
+      --accent-glow: rgba(14, 165, 233, 0.28);
+      --green: #10b981;
+      --green-light: #34d399;
+      --green-glow: rgba(16, 185, 129, 0.2);
+      --amber: #f59e0b;
+      --amber-glow: rgba(245, 158, 11, 0.2);
+      --red: #ef4444;
+      --red-glow: rgba(239, 68, 68, 0.15);
+      --gradient-accent: linear-gradient(135deg, #0284c7 0%, #06b6d4 50%, #10b981 100%);
+      --gradient-green: linear-gradient(135deg, #10b981 0%, #34d399 100%);
+      --gradient-surface: linear-gradient(180deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0) 100%);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+      --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+      --shadow-md: 0 4px 20px rgba(0,0,0,0.4);
+      --shadow-lg: 0 8px 40px rgba(0,0,0,0.5);
+      --shadow-glow: 0 0 25px rgba(6, 182, 212, 0.3);
+      --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+      --transition-medium: 300ms cubic-bezier(0.4, 0, 0.2, 1);
+      --transition-slow: 500ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    html { font-size: 16px; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* ===== LAYOUT ===== */
+    .app {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      grid-template-rows: auto 1fr;
+      height: 100vh;
+      gap: 0;
+    }
+
+    /* ===== HEADER / NAVBAR ===== */
+    .navbar {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      height: 64px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-glass);
+      z-index: 1000;
+    }
+    .navbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .navbar-logo {
+      width: 38px;
+      height: 38px;
+      background: var(--gradient-accent);
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 19px;
+      box-shadow: var(--shadow-glow);
+    }
+    .navbar-title {
+      font-size: 1.18rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      background: var(--gradient-accent);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      filter: drop-shadow(0 2px 8px rgba(6, 182, 212, 0.2));
+    }
+    .navbar-subtitle {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+    .navbar-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      background: var(--bg-glass);
+      border: 1px solid var(--border-glass);
+      border-radius: 100px;
+      font-size: 0.7rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .navbar-badge .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: pulse-dot 2s ease infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; box-shadow: 0 0 0 0 var(--green-glow); }
+      50% { opacity: 0.7; box-shadow: 0 0 0 6px transparent; }
+    }
+
+    /* ===== SIDEBAR ===== */
+    .sidebar {
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border-glass);
+      overflow-y: auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .sidebar::-webkit-scrollbar { width: 4px; }
+    .sidebar::-webkit-scrollbar-track { background: transparent; }
+    .sidebar::-webkit-scrollbar-thumb { background: var(--border-glass); border-radius: 4px; }
+
+    /* ===== INPUT SECTION ===== */
+    .input-section {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .section-label {
+      font-size: 0.65rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+    }
+    .input-group {
+      position: relative;
+    }
+    .input-group .input-icon {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 16px;
+      pointer-events: none;
+      opacity: 0.7;
+    }
+    .input-group input {
+      width: 100%;
+      padding: 14px 14px 14px 44px;
+      background: var(--bg-glass);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-md);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 400;
+      outline: none;
+      transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+    }
+    .input-group input::placeholder {
+      color: var(--text-muted);
+      font-weight: 300;
+    }
+    .input-group input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+      background: rgba(14, 165, 233, 0.04);
+    }
+    .input-group .input-label {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 0.6rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    /* ===== CONNECTOR LINE ===== */
+    .route-connector {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 0 0 20px;
+    }
+    .connector-line {
+      width: 2px;
+      height: 18px;
+      background: linear-gradient(180deg, var(--accent) 0%, var(--green) 100%);
+      border-radius: 1px;
+    }
+    .connector-dots {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .connector-dots span {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      opacity: 0.4;
+    }
+
+    /* ===== PLAN BUTTON ===== */
+    .btn-plan {
+      position: relative;
+      width: 100%;
+      padding: 15px 24px;
+      background: var(--gradient-accent);
+      border: none;
+      border-radius: var(--radius-md);
+      color: white;
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      overflow: hidden;
+      transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+      box-shadow: 0 4px 20px rgba(6, 182, 212, 0.3);
+    }
+    .btn-plan:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 28px rgba(6, 182, 212, 0.45);
+    }
+    .btn-plan:active:not(:disabled) {
+      transform: translateY(0);
+    }
+    .btn-plan:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .btn-plan .btn-content {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      position: relative;
+      z-index: 1;
+    }
+    .btn-plan .shimmer {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.18) 50%, transparent 100%);
+      transform: translateX(-100%);
+      animation: shimmer 2.5s ease-in-out infinite;
+    }
+    @keyframes shimmer {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+
+    /* ===== LOADING SPINNER ===== */
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ===== STATS CARDS ===== */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity var(--transition-slow), transform var(--transition-slow);
+    }
+    .stats-grid.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .stat-card {
+      background: var(--bg-glass);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      transition: border-color var(--transition-fast), background var(--transition-fast);
+    }
+    .stat-card:hover {
+      border-color: var(--border-accent);
+      background: rgba(14, 165, 233, 0.05);
+    }
+    .stat-card.full-width {
+      grid-column: 1 / -1;
+    }
+    .stat-icon {
+      font-size: 20px;
+      margin-bottom: 8px;
+    }
+    .stat-value {
+      font-size: 1.4rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+    .stat-value.green { color: var(--green-light); }
+    .stat-value.accent { color: var(--accent-light); }
+    .stat-value.amber { color: var(--amber); }
+    .stat-label {
+      font-size: 0.7rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-top: 4px;
+    }
+
+    /* ===== FUEL STOPS LIST ===== */
+    .stops-section {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .stops-section.visible {
+      display: flex;
+    }
+    .stops-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .stop-count {
+      font-size: 0.7rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      background: var(--bg-glass);
+      padding: 3px 10px;
+      border-radius: 100px;
+      border: 1px solid var(--border-glass);
+    }
+    .stops-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .stop-card {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px;
+      background: var(--bg-glass);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      transition: border-color var(--transition-fast), background var(--transition-fast), transform var(--transition-fast);
+      animation: slideUp var(--transition-medium) ease-out forwards;
+      opacity: 0;
+    }
+    .stop-card:hover {
+      border-color: var(--green);
+      background: var(--green-glow);
+      transform: translateX(4px);
+    }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .stop-number {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--gradient-green);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: white;
+      flex-shrink: 0;
+    }
+    .stop-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .stop-name {
+      font-size: 0.85rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .stop-location {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .stop-price {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--green-light);
+      white-space: nowrap;
+    }
+    .stop-price-unit {
+      font-size: 0.6rem;
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+
+    /* ===== NO STOPS MESSAGE ===== */
+    .no-stops {
+      text-align: center;
+      padding: 20px;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+    .no-stops .emoji { font-size: 1.5rem; margin-bottom: 8px; }
+
+    /* ===== MAP CONTAINER ===== */
+    .map-container {
+      position: relative;
+      overflow: hidden;
+    }
+    #map {
+      width: 100%;
+      height: 100%;
+    }
+    /* Dark map tiles */
+    .leaflet-tile-pane { filter: brightness(0.72) contrast(1.1) saturate(0.85); }
+    .leaflet-control-zoom a {
+      background: var(--bg-secondary) !important;
+      color: var(--text-primary) !important;
+      border-color: var(--border-glass) !important;
+    }
+    .leaflet-control-zoom a:hover {
+      background: var(--bg-card) !important;
+    }
+    .leaflet-control-attribution {
+      background: rgba(8, 12, 20, 0.85) !important;
+      color: var(--text-muted) !important;
+      font-size: 10px !important;
+    }
+    .leaflet-control-attribution a { color: var(--accent-light) !important; }
+
+    /* Custom fuel marker popup */
+    .leaflet-popup-content-wrapper {
+      background: var(--bg-secondary) !important;
+      color: var(--text-primary) !important;
+      border: 1px solid var(--border-glass) !important;
+      border-radius: var(--radius-md) !important;
+      box-shadow: var(--shadow-lg) !important;
+    }
+    .leaflet-popup-tip { background: var(--bg-secondary) !important; }
+    .leaflet-popup-content {
+      margin: 12px 16px !important;
+      font-family: 'Inter', sans-serif !important;
+      font-size: 0.85rem !important;
+      line-height: 1.5 !important;
+    }
+    .popup-title {
+      font-weight: 600;
+      font-size: 0.9rem;
+      margin-bottom: 4px;
+    }
+    .popup-location {
+      color: var(--text-muted);
+      font-size: 0.78rem;
+    }
+    .popup-price {
+      margin-top: 6px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--green-light);
+    }
+
+    /* ===== MAP WATERMARK ===== */
+    .map-watermark {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      background: rgba(8, 12, 20, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-glass);
+      border-radius: 100px;
+      padding: 8px 20px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity var(--transition-medium);
+    }
+    .map-watermark.visible { opacity: 1; }
+
+    /* ===== ERROR STATE ===== */
+    .error-message {
+      display: none;
+      padding: 14px;
+      background: var(--red-glow);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      border-radius: var(--radius-md);
+      color: var(--red);
+      font-size: 0.82rem;
+      font-weight: 500;
+      animation: shake 0.4s ease;
+    }
+    .error-message.visible { display: flex; gap: 8px; align-items: flex-start; }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      75% { transform: translateX(4px); }
+    }
+
+    /* ===== EMPTY MAP STATE ===== */
+    .map-empty-state {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 800;
+      pointer-events: none;
+      transition: opacity var(--transition-medium);
+    }
+    .map-empty-state.hidden { opacity: 0; }
+    .empty-icon {
+      font-size: 48px;
+      margin-bottom: 16px;
+      opacity: 0.5;
+      animation: float 3s ease-in-out infinite;
+    }
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-8px); }
+    }
+    .empty-title {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+    .empty-subtitle {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    /* ===== RESPONSIVE ===== */
+    @media (max-width: 900px) {
+      .app {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto 1fr;
+      }
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--border-glass);
+        max-height: 45vh;
+      }
+      .map-container {
+        min-height: 50vh;
+      }
+      .navbar-badge { display: none; }
+    }
+
+    @media (max-width: 500px) {
+      .stats-grid { grid-template-columns: 1fr; }
+      .sidebar { padding: 16px; }
+      .navbar { padding: 0 16px; }
+      .navbar-title { font-size: 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- ===== NAVBAR ===== -->
+    <nav class="navbar" role="banner">
+      <div class="navbar-brand">
+        <div class="navbar-logo" aria-hidden="true">⛽</div>
+        <div>
+          <div class="navbar-title">Fuel Route Optimizer</div>
+          <div class="navbar-subtitle">Cheapest fuel stops across the USA</div>
+        </div>
+      </div>
+      <div class="navbar-badge">
+        <span class="dot"></span>
+        API Online
+      </div>
+    </nav>
+
+    <!-- ===== SIDEBAR ===== -->
+    <aside class="sidebar" role="complementary">
+      <!-- Input Section -->
+      <div class="input-section">
+        <span class="section-label">Route Planner</span>
+        <div class="input-group">
+          <span class="input-icon">🟢</span>
+          <input id="start" type="text" placeholder="e.g. Chicago, IL" value="Chicago, IL" aria-label="Start location" />
+          <span class="input-label">Origin</span>
+        </div>
+        <div class="route-connector" aria-hidden="true">
+          <div class="connector-dots">
+            <span></span><span></span><span></span>
+          </div>
+        </div>
+        <div class="input-group">
+          <span class="input-icon">🔴</span>
+          <input id="finish" type="text" placeholder="e.g. Denver, CO" value="Denver, CO" aria-label="Finish location" />
+          <span class="input-label">Destination</span>
+        </div>
+      </div>
+
+      <!-- Plan Button -->
+      <button id="btn-plan" class="btn-plan" onclick="planRoute()">
+        <span class="shimmer"></span>
+        <span class="btn-content" id="btn-content">
+          <span>Optimize Route</span>
+        </span>
+      </button>
+
+      <!-- Error Message -->
+      <div id="error-msg" class="error-message">
+        <span>⚠️</span>
+        <span id="error-text"></span>
+      </div>
+
+      <!-- Stats Cards -->
+      <div id="stats-grid" class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon">🛣️</div>
+          <div class="stat-value accent" id="stat-distance">—</div>
+          <div class="stat-label">Total Distance</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">💰</div>
+          <div class="stat-value green" id="stat-cost">—</div>
+          <div class="stat-label">Total Fuel Cost</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">⛽</div>
+          <div class="stat-value amber" id="stat-stops">—</div>
+          <div class="stat-label">Fuel Stops</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">📊</div>
+          <div class="stat-value" id="stat-avg" style="color: var(--text-primary);">—</div>
+          <div class="stat-label">Avg Price / Gal</div>
+        </div>
+      </div>
+
+      <!-- Fuel Stops List -->
+      <div id="stops-section" class="stops-section">
+        <div class="stops-header">
+          <span class="section-label">Fuel Stops</span>
+          <span id="stop-count" class="stop-count"></span>
+        </div>
+        <div id="stops-list" class="stops-list"></div>
+      </div>
+    </aside>
+
+    <!-- ===== MAP ===== -->
+    <main class="map-container" role="main">
+      <div id="map"></div>
+      <div id="map-watermark" class="map-watermark">Route optimized — scroll to explore</div>
+      <div id="map-empty" class="map-empty-state">
+        <div class="empty-icon">🗺️</div>
+        <div class="empty-title">No route planned yet</div>
+        <div class="empty-subtitle">Enter start &amp; finish, then hit Optimize Route</div>
+      </div>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // ===== MAP INIT =====
+    const map = L.map('map', {
+      zoomControl: true,
+      attributionControl: true,
+    }).setView([39.8, -98.5], 4);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://openstreetmap.org">OpenStreetMap</a>',
+      maxZoom: 18,
+    }).addTo(map);
+
+    let routeLayer = null;
+    let startMarker = null;
+    let endMarker = null;
+    let stopMarkers = [];
+
+    // Custom icons
+    function createIcon(emoji, size) {
+      return L.divIcon({
+        className: '',
+        html: `<div style="
+          font-size: ${size}px;
+          width: ${size + 12}px;
+          height: ${size + 12}px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background: rgba(8,12,20,0.85);
+          border: 2px solid rgba(255,255,255,0.15);
+          border-radius: 50%;
+          backdrop-filter: blur(8px);
+          box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+        ">${emoji}</div>`,
+        iconSize: [size + 12, size + 12],
+        iconAnchor: [(size + 12) / 2, (size + 12) / 2],
+        popupAnchor: [0, -(size + 12) / 2],
+      });
+    }
+
+    const startIcon = createIcon('🟢', 18);
+    const endIcon = createIcon('🏁', 18);
+    const fuelIcon = createIcon('⛽', 16);
+
+    // ===== CLEAR MAP =====
+    function clearMap() {
+      if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+      if (startMarker) { map.removeLayer(startMarker); startMarker = null; }
+      if (endMarker) { map.removeLayer(endMarker); endMarker = null; }
+      stopMarkers.forEach(m => map.removeLayer(m));
+      stopMarkers = [];
+    }
+
+    // ===== ENTER KEY SUPPORT =====
+    document.getElementById('start').addEventListener('keydown', e => { if (e.key === 'Enter') planRoute(); });
+    document.getElementById('finish').addEventListener('keydown', e => { if (e.key === 'Enter') planRoute(); });
+
+    // ===== PLAN ROUTE =====
+    async function planRoute() {
+      const startVal = document.getElementById('start').value.trim();
+      const finishVal = document.getElementById('finish').value.trim();
+      const btn = document.getElementById('btn-plan');
+      const btnContent = document.getElementById('btn-content');
+      const errorEl = document.getElementById('error-msg');
+      const errorText = document.getElementById('error-text');
+      const statsGrid = document.getElementById('stats-grid');
+      const stopsSection = document.getElementById('stops-section');
+      const watermark = document.getElementById('map-watermark');
+      const emptyState = document.getElementById('map-empty');
+
+      // Validate
+      if (!startVal || !finishVal) {
+        errorText.textContent = 'Please enter both a start and finish location.';
+        errorEl.classList.add('visible');
+        return;
+      }
+
+      // Loading state
+      errorEl.classList.remove('visible');
+      btn.disabled = true;
+      btnContent.innerHTML = '<div class="spinner"></div><span>Optimizing...</span>';
+
+      try {
+        const res = await fetch('/api/route/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ start: startVal, finish: finishVal }),
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || `Server returned HTTP ${res.status}`);
+        }
+
+        // Clear & draw
+        clearMap();
+        emptyState.classList.add('hidden');
+
+        // Route polyline with gradient effect
+        const latlngs = data.route_geometry.map(([lon, lat]) => [lat, lon]);
+
+        // Shadow line
+        L.polyline(latlngs, {
+          color: 'rgba(6, 182, 212, 0.25)',
+          weight: 10,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(map);
+
+        // Main line (Electric Cyan / Ocean Teal)
+        routeLayer = L.polyline(latlngs, {
+          color: '#06b6d4',
+          weight: 4,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(map);
+
+        map.fitBounds(routeLayer.getBounds(), { padding: [40, 40] });
+
+        // Start & end markers
+        startMarker = L.marker(latlngs[0], { icon: startIcon }).addTo(map)
+          .bindPopup(`<div class="popup-title">📍 Start</div><div class="popup-location">${startVal}</div>`);
+        endMarker = L.marker(latlngs[latlngs.length - 1], { icon: endIcon }).addTo(map)
+          .bindPopup(`<div class="popup-title">🏁 Finish</div><div class="popup-location">${finishVal}</div>`);
+
+        // Fuel stop markers
+        data.fuel_stops.forEach((s, i) => {
+          const marker = L.marker([s.lat, s.lon], { icon: fuelIcon }).addTo(map)
+            .bindPopup(`
+              <div class="popup-title">⛽ ${s.name}</div>
+              <div class="popup-location">${s.city}, ${s.state}</div>
+              <div class="popup-price">$${s.price.toFixed(3)}<span style="font-size:0.7rem;color:#94a3b8;font-weight:400;"> / gal</span></div>
+            `);
+          stopMarkers.push(marker);
+        });
+
+        // Update stats
+        document.getElementById('stat-distance').textContent = `${data.distance_miles.toFixed(1)} mi`;
+        document.getElementById('stat-cost').textContent = `$${data.total_fuel_cost.toFixed(2)}`;
+        document.getElementById('stat-stops').textContent = data.fuel_stops.length;
+
+        if (data.fuel_stops.length > 0) {
+          const avg = data.fuel_stops.reduce((sum, s) => sum + s.price, 0) / data.fuel_stops.length;
+          document.getElementById('stat-avg').textContent = `$${avg.toFixed(3)}`;
+        } else {
+          document.getElementById('stat-avg').textContent = '—';
+        }
+
+        statsGrid.classList.add('visible');
+
+        // Fuel stops list
+        const stopsList = document.getElementById('stops-list');
+        stopsList.innerHTML = '';
+        document.getElementById('stop-count').textContent = `${data.fuel_stops.length} stop${data.fuel_stops.length !== 1 ? 's' : ''}`;
+
+        if (data.fuel_stops.length > 0) {
+          data.fuel_stops.forEach((s, i) => {
+            const card = document.createElement('div');
+            card.className = 'stop-card';
+            card.style.animationDelay = `${i * 80}ms`;
+            card.innerHTML = `
+              <div class="stop-number">${i + 1}</div>
+              <div class="stop-info">
+                <div class="stop-name">${s.name}</div>
+                <div class="stop-location">${s.city}, ${s.state}</div>
+              </div>
+              <div>
+                <div class="stop-price">$${s.price.toFixed(3)}</div>
+                <div class="stop-price-unit">/gal</div>
+              </div>
+            `;
+            card.addEventListener('click', () => {
+              map.setView([s.lat, s.lon], 12);
+              stopMarkers[i].openPopup();
+            });
+            stopsList.appendChild(card);
+          });
+          stopsSection.classList.add('visible');
+        } else {
+          stopsList.innerHTML = `
+            <div class="no-stops">
+              <div class="emoji">✅</div>
+              <div>No refueling stops needed — this trip is within a single tank range!</div>
+            </div>
+          `;
+          stopsSection.classList.add('visible');
+        }
+
+        // Watermark
+        watermark.classList.add('visible');
+        setTimeout(() => watermark.classList.remove('visible'), 4000);
+
+      } catch (err) {
+        errorText.textContent = err.message;
+        errorEl.classList.add('visible');
+      } finally {
+        btn.disabled = false;
+        btnContent.innerHTML = '<span>Optimize Route</span>';
+      }
+    }
+  </script>
+</body>
+</html>
